@@ -34,3 +34,15 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+
+  # The Remotion render layer (node/npm). Catches the @remotion/* + react deps that the other
+  # ecosystems don't see — incl. the studio-server/bundler advisories.
+  - package-ecosystem: npm
+    directory: "/remotion"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      remotion:
+        patterns: ["*"]
