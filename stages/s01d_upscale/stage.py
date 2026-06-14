@@ -15,9 +15,16 @@ _PLACEHOLDER_PNG: bytes = base64.b64decode(
 
 
 def _frame_mean(path: Path) -> float:
-    """Mean luma of a clip's representative frame — integration-scoped (the mean computation
-    needs a frame decode the GPU-free CI has no runtime dep for; wired at host bring-up)."""
-    raise NotImplementedError("wired at host bring-up")
+    """Mean luma (0-255) of a clip's first frame, via ffprobe's `signalstats` YAVG (host bring-up).
+    ffmpeg-native so it needs NO numpy/PIL at runtime (the base image carries neither) — the value
+    feeds the per-clip exposure match against the batch median (ADR 0005 D4)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-f", "lavfi",
+         "-i", f"movie={path},select=eq(n\\,0),signalstats",
+         "-show_entries", "frame_tags=lavfi.signalstats.YAVG",
+         "-of", "default=nokey=1:noprint_wrappers=1"],
+        capture_output=True, text=True, check=True)
+    return float(out.stdout.strip().splitlines()[0])
 
 
 def _color_match(path: Path, eq: str) -> Path:
