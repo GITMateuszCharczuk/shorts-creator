@@ -8,3 +8,29 @@ updates:
       interval: weekly
     commit-message:
       prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]   # one grouped PR for all action bumps, not one per action
+
+  # Python runtime + dev dependencies. Use the `uv` ecosystem (GA since 2025) so Dependabot
+  # parses uv.lock + [dependency-groups], which the generic `pip` ecosystem doesn't handle.
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps
+    groups:
+      python:
+        patterns: ["*"]
+
+  # The shared build image's base (Dockerfile).
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      docker:
+        patterns: ["*"]
