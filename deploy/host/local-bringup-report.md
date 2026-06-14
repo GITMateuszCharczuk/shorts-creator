@@ -43,3 +43,19 @@ unless explicitly desired — it's out of the stated design.
   QwenVL (judge), CLIP/torch (relevance). Ollama (LLM) is the only one wired so far.
 - YouTube/TikTok adapters need real OAuth (see oauth-production.md).
 - k8s smoke needs `kind`+`argo`; the Makefile blocks the Docker-Desktop context for the host-GPU path.
+
+## Update — deeper on-box validations (2026-06-15)
+- **WSL2 Ubuntu 26.04** installed; the **full suite (514) + soak pass natively** in WSL2 (the
+  conductor's intended Linux runtime — not just a container) with real ffmpeg 8.0.1.
+- **Real GPU backends:** `OllamaBackend.llm()`/`llm_json()` and the **QwenVL judge**
+  (`test_vlm_judge_live` against `qwen2.5-vl`) both pass on the RTX 5070 Ti. Models pulled:
+  `qwen2.5:0.5b`, `qwen2.5vl:3b` (aliased `qwen2.5-vl`).
+- **Conductor entrypoint:** `python -m shorts.run_batch --plan-only --config <plan.json>` runs and
+  writes `batch.json` + per-video `job.json` + `video_ids.json` (+ `latest/`). The full nightly
+  path still needs `_build_backends` → the integration stage-seams (render/align/frames) — the
+  real bring-up; the offline DAG only runs in-process under test monkeypatching, not via the
+  real subprocess conductor.
+- **kind cluster (v0.32 / k8s v1.36):** the M7 base applies, all 8 Argo CRDs install, and the
+  generated `shorts-batch` WorkflowTemplate + `shorts-nightly` CronWorkflow apply against the real
+  Argo schema. Live-apply caught + fixed an invalid base placeholder (`host-gpu` Endpoints `0.0.0.0`
+  → `192.0.2.1`). To reclaim resources: `kind delete cluster --name shorts`.
