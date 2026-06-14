@@ -10,18 +10,21 @@ on:
     - cron: "0 4 * * *"      # nightly at 04:00 UTC (after the host 02:00 batch cadence)
   workflow_dispatch: {}       # manual trigger from the Actions tab
 
+permissions:
+  contents: read   # least-privilege GITHUB_TOKEN: smoke gate only reads code + runs locally
+
 jobs:
   k8s-smoke:
     name: golden DAG on kind (Variant A + B) — slow gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false   # smoke gate never pushes; don't persist the token
 
       - name: Set up kind + kubectl
-        uses: helm/kind-action@v1
+        uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
         with:
           cluster_name: shorts          # matches Makefile KIND_CLUSTER default
           install_only: true            # `make cluster-up` creates the cluster from our kind config
@@ -30,18 +33,21 @@ jobs:
         run: |
           set -euo pipefail
           ARGO_VERSION=v3.5.8
+          # sha256 of argo-linux-amd64.gz for ARGO_VERSION, from the release's published
+          # argo-workflows-cli-checksums.txt. Bump in lockstep when ARGO_VERSION changes.
+          ARGO_SHA256=7ad8bd35728afde66de08b3031dab2e15c0e5e93796c6ee77f7e6dfcf0f174fe
           # --fail so an HTTP error (e.g. a moved asset) aborts here instead of feeding a broken
-          # blob to gunzip. NOTE (operator): pin ARGO_SHA256 and `sha256sum -c` the .gz against the
-          # release's published checksum before first production use (verified value required).
+          # blob to the integrity check / gunzip.
           curl -fsSL -o /tmp/argo.gz \
             "https://github.com/argoproj/argo-workflows/releases/download/${ARGO_VERSION}/argo-linux-amd64.gz"
+          echo "${ARGO_SHA256}  /tmp/argo.gz" | sha256sum -c -   # fail closed on any mismatch
           gunzip /tmp/argo.gz
           chmod +x /tmp/argo
           sudo mv /tmp/argo /usr/local/bin/argo
           argo version --short
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
       - run: uv sync

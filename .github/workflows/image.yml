@@ -3,11 +3,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: read   # least-privilege GITHUB_TOKEN: builds the image locally, no repo writes
 jobs:
   build-and-prove:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false   # builds the image locally; don't persist the token
       - name: Build the shared image (ci stage = base + dev deps + tests)
         run: docker build --target ci -t shorts-creator:ci .
       - name: Prove it — run the offline DAG inside the image (ADR 0015 D2)
