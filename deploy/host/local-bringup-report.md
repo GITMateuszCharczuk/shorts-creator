@@ -59,3 +59,36 @@ unless explicitly desired — it's out of the stated design.
   generated `shorts-batch` WorkflowTemplate + `shorts-nightly` CronWorkflow apply against the real
   Argo schema. Live-apply caught + fixed an invalid base placeholder (`host-gpu` Endpoints `0.0.0.0`
   → `192.0.2.1`). To reclaim resources: `kind delete cluster --name shorts`.
+
+## Update — comprehensive testing & load tests (2026-06-15)
+Things only doable on a real GPU/Docker/WSL box, run autonomously (no creds, no manual steps).
+
+**Load & stress**
+- **Conductor soak at scale:** `SOAK_BATCHES=3000` through the real `batch_flow` passed in **11.9 s,
+  max RSS flat at 46 MB** — no leak, no wedge, ledger monotonic. (`make soak` default is 14.)
+- **GPU LLM concurrency:** real Ollama, `qwen2.5:0.5b`, 24 calls/level → **4.4 req/s @ conc 1,
+  10.9 @ 4, 11.9 @ 12** (p50 0.23 s; queueing is graceful, no errors). ffmpeg `ffprobe` 8.1.1.
+- **Determinism stress:** the offline-DAG determinism tests (cache-hit-on-rerun, seed-change-is-a-
+  miss) + sampling run **40×** in WSL2 → 40/40 identical, no flakiness.
+
+**Coverage & integration**
+- **Fast-suite coverage 89%** (`pytest-cov`, `shared/`+`stages/`+`shorts/`); the only sub-80% files
+  are the integration-only ffmpeg/GPU branches (s01d 67 %, s05x 70 %, `visual/clip` 54 %).
+- **Integration tests run on-box** (excluded from CI): ffmpeg frame seams (05x, 01d) in WSL2; the
+  VLM judge; the exactly-once ledger recovery (TikTok + YouTube); `test_ollama_llm_live`.
+- **Production-target LLM validated:** `qwen2.5:14b-instruct` (9 GB) pulled and runs on the 16 GB
+  RTX 5070 Ti — `test_ollama_llm_live` green, warm inference ~0.7 s, deterministic output.
+
+**Two real defects found & fixed on-box** (both invisible to CI, which skips integration tests):
+1. **`sample_frames` `ZeroDivisionError` at `cap == 2`** — `step = (n-2) // (cap-2)` divides by zero
+   whenever the caller asks for just the two endpoints. Found by **Hypothesis property fuzzing** of
+   the "hook + end-card always survive the cap" contract; fixed with a `cap <= 2` guard + regression
+   test (`test_cap_of_two_keeps_only_the_endpoints`). Latent today (05x uses the default `cap=8`).
+2. **Stale `test_youtube_retry_uses_uploads_playlist_not_search`** — it injected a caller
+   `idempotency_key` and matched the uploads-playlist fake on it, but the adapter derives the key
+   **internally** (C1: "never trusted from caller metadata"), so recovery escalated to
+   `UnresolvedPendingPost`. Fixed the test to key off the canonical derived value (and made the
+   caller key deliberately different, so it now *proves* caller metadata is ignored).
+
+> **Takeaway:** integration-marked tests never run in CI, so they bit-rot against refactors. Worth a
+> periodic on-box `pytest -m integration` (with ffmpeg + Ollama present) as a drift-catcher.
