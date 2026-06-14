@@ -98,21 +98,94 @@ def run(ctx: StageContext) -> StageResult:
 def _beats_from_script(script: dict) -> list[dict]:
     ld = script["layout_data"]
     kind = ld["kind"]
-    if kind == "ranked_list":
-        return [{"kind": "item", "item": it} for it in ld["items"]]
-    if kind == "head_to_head":
-        # one "round" beat per round (sides + that round's metrics), then a "verdict" beat —
-        # so the beat_pattern arc is real and vs_badge/stat_bars (on:[round]) and verdict
-        # (on:[verdict]) render on their own beats (ADR 0007a §7b).
-        beats = [{"kind": "round", "side_a": ld["side_a"], "side_b": ld["side_b"], "round": rnd}
-                 for rnd in ld["round"]]
-        beats.append({"kind": "verdict", "side_a": ld["side_a"], "side_b": ld["side_b"],
-                      "verdict": ld["verdict"]})
-        return beats
-    # The other schema formats (explainer, myth_buster, news_reaction, cautionary_tale,
-    # how_to_steps, surprising_stat) declare layouts but are not yet wired through render —
-    # 00b only emits ranked_list today. Fail loudly rather than silently mis-binding as H2H.
-    raise ValueError(f"_beats_from_script: layout_data kind {kind!r} not yet wired through render")
+    builder = _BEAT_BUILDERS.get(kind)
+    if builder is None:
+        # A format with a layout.json but no beat builder would mis-render; fail loud.
+        raise ValueError(f"_beats_from_script: no beat builder for layout_data kind {kind!r}")
+    return builder(ld)
+
+
+# Each builder turns the format's typed layout_data into the per-scene beat sequence resolve()
+# consumes. Rule (ADR 0007a §7b): a beat must carry every bind-root any APPLICABLE region reads —
+# including the format's bg_media query, which most layouts bind to the lead beat's field across
+# every content beat. So the "lead" object (concept/claim/event/setup/stat) rides every beat of
+# that format, mirroring how head_to_head threads side_a/side_b through round AND verdict.
+
+def _ranked_list_beats(ld: dict) -> list[dict]:
+    return [{"kind": "item", "item": it} for it in ld["items"]]
+
+
+def _head_to_head_beats(ld: dict) -> list[dict]:
+    # one "round" beat per round (sides + that round's metrics), then a "verdict" beat — so the
+    # beat_pattern arc is real and vs_badge/stat_bars (on:[round]) and verdict (on:[verdict])
+    # render on their own beats (ADR 0007a §7b).
+    sides = {"side_a": ld["side_a"], "side_b": ld["side_b"]}
+    beats = [{"kind": "round", "round": rnd, **sides} for rnd in ld["round"]]
+    beats.append({"kind": "verdict", "verdict": ld["verdict"], **sides})
+    return beats
+
+
+def _explainer_beats(ld: dict) -> list[dict]:
+    lead = {"concept": ld["concept"]}              # bg_media binds concept.title across all beats
+    beats = [{"kind": "concept", **lead}]
+    beats += [{"kind": "step", "step": s, **lead} for s in ld["steps"]]
+    beats.append({"kind": "takeaway", "takeaway": ld["takeaway"], **lead})
+    return beats
+
+
+def _myth_buster_beats(ld: dict) -> list[dict]:
+    lead = {"claim": ld["claim"]}                  # bg_media binds claim.text on [claim, truth]
+    return [
+        {"kind": "claim", **lead},
+        {"kind": "truth", "truth": ld["truth"], "why_wrong": ld["why_wrong"], **lead},
+    ]
+
+
+def _news_reaction_beats(ld: dict) -> list[dict]:
+    lead = {"event": ld["event"]}                  # bg_media binds event.headline across all beats
+    beats = [{"kind": "event", **lead}]
+    # the implication region binds implications.0.text, so each implication beat surfaces its OWN
+    # entry at index 0 (one scene per implication).
+    beats += [{"kind": "implication", "implications": [impl], **lead}
+              for impl in ld["implications"]]
+    beats.append({"kind": "takeaway", "takeaway": ld["takeaway"], **lead})
+    return beats
+
+
+def _cautionary_tale_beats(ld: dict) -> list[dict]:
+    lead = {"setup": ld["setup"]}                  # bg_media binds setup.text across all beats
+    return [
+        {"kind": "setup", **lead},
+        {"kind": "mistake", "mistake": ld["mistake"], **lead},
+        {"kind": "cost", "cost": ld["cost"], **lead},
+        {"kind": "lesson", "lesson": ld["lesson"], **lead},
+    ]
+
+
+def _how_to_steps_beats(ld: dict) -> list[dict]:
+    # every region binds the per-step object (step.n/title/body) — each step beat is self-contained.
+    return [{"kind": "step", "step": s} for s in ld["steps"]]
+
+
+def _surprising_stat_beats(ld: dict) -> list[dict]:
+    lead = {"stat": ld["stat"]}                    # bg_media binds stat.value across all beats
+    return [
+        {"kind": "stat", **lead},
+        {"kind": "unpack", "unpack": ld["unpack"], **lead},
+        {"kind": "so_what", "so_what": ld["so_what"], **lead},
+    ]
+
+
+_BEAT_BUILDERS = {
+    "ranked_list": _ranked_list_beats,
+    "head_to_head": _head_to_head_beats,
+    "explainer": _explainer_beats,
+    "myth_buster": _myth_buster_beats,
+    "news_reaction": _news_reaction_beats,
+    "cautionary_tale": _cautionary_tale_beats,
+    "how_to_steps": _how_to_steps_beats,
+    "surprising_stat": _surprising_stat_beats,
+}
 
 
 def _scene_spans(words: list[dict], beat_data: dict) -> list[dict]:
