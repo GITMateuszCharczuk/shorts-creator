@@ -83,6 +83,45 @@ def run(ctx: StageContext) -> StageResult:
     return StageResult(outputs={"qc": out})
 
 
+_NOVELTY_WINDOW_DEFAULT = 500
+
+
 def _recent_ledger(ctx):
-    raise NotImplementedError("Integration seam: read the trailing novelty/posted window from "
-                              "history/; CI injects a list. The pure checks are unit-tested.")
+    """Read the trailing novelty window from history/ledger.jsonl (ADR 0002 D2) — the list of
+    prior records not_repetitious() compares against for repetitious-content protection.
+
+    Design decision 1 — locating the ledger. No StageContext / job / config field carries a
+    data_root or history_dir (build_job authors job.json with batch_id/video_id/profile/...,
+    never a data_root; ctx exposes run_dir/config/job only). So we derive it from the run_dir
+    layout, which shorts/run_batch.py::plan_only fixes as <data_root>/runs/<batch_id>/<video_id>:
+    data_root = run_dir.parents[2], and the ledger lives at data_root/history/ledger.jsonl (the
+    PROTECTED durable tree, ADR 0002 D4). If a config-provided history_dir ever appears it should
+    win, but none exists today, so deriving from run_dir is the consistent choice.
+
+    Design decision 2 — trailing-window size. ADR 0002 leaves the overlap window OPEN/tracked, so
+    a config knob with a sane default is correct (not invented). Read it the same way 05b reads
+    its other knobs (ctx.config.get("safety", {})): ctx.config["novelty"]["window"], defaulting to
+    500 records — large enough to span weeks of an unattended channel's output yet bounded so the
+    Jaccard scan over a long-lived append-only ledger stays cheap. Return the LAST `window` records
+    (most recent), which are the relevant comparison set.
+
+    Tolerant read (mirrors run_batch.py::_tolerant_records): missing file -> [] (cold start);
+    skip blank lines, non-JSON lines, and JSON that isn't a dict — never crash the safety gate on
+    forensic garbage. Pure: no wall-clock, no hidden global state (determinism invariant).
+    """
+    window = ctx.config.get("novelty", {}).get("window", _NOVELTY_WINDOW_DEFAULT)
+    path = ctx.run_dir.parents[2] / "history" / "ledger.jsonl"
+    if not path.exists():
+        return []
+    records: list[dict] = []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(rec, dict):
+            records.append(rec)
+    return records[-window:]
