@@ -34,6 +34,11 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+    ignore:
+      # The project pins Python 3.12 (.python-version, pyproject >=3.12, CLAUDE.md, GPU stack
+      # validated on 3.12). Don't bump the base image off the 3.12 line; 3.12.x patch is welcome.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # The Remotion render layer (node/npm). Catches the @remotion/* + react deps that the other
   # ecosystems don't see — incl. the studio-server/bundler advisories.
