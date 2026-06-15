@@ -1,8 +1,76 @@
+import json
+
 import pytest
 
+from shared.ctx import StageContext
 from shared.safety.probe import ProbeResult
+from shared.safety.repetition import not_repetitious
 from shared.safety.types import SafetyThresholds
-from stages.s05b_safety.stage import QualityLeakError, collect_checks
+from stages.s05b_safety.stage import QualityLeakError, _recent_ledger, collect_checks
+
+
+def _ctx_at(tmp_path, *, config=None):
+    """Minimal StageContext rooted at a real run_dir layout so _recent_ledger can derive
+    data_root as run_dir.parents[2]: <data_root>/runs/<batch_id>/<video_id>."""
+    run_dir = tmp_path / "runs" / "batch-1" / "vid-1"
+    run_dir.mkdir(parents=True)
+    return StageContext(stage="05b", run_dir=run_dir, seed=1, job={}, config=config or {},
+                        input_paths={}, output_paths={}, backends={})
+
+
+def _write_ledger(tmp_path, records):
+    hist = tmp_path / "history"
+    hist.mkdir(parents=True, exist_ok=True)
+    (hist / "ledger.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in records))
+
+
+def test_recent_ledger_reads_records_with_topic_and_hook(tmp_path):
+    _write_ledger(tmp_path, [
+        {"id": "a", "topic": "cpi", "title": "T", "hook": "inflation cooled fast"},
+        {"id": "b", "topic": "jobs", "title": "T2", "hook": "hiring slowed sharply"},
+    ])
+    ledger = _recent_ledger(_ctx_at(tmp_path))
+    assert [r["topic"] for r in ledger] == ["cpi", "jobs"]
+    assert ledger[0]["hook"] == "inflation cooled fast"
+
+
+def test_recent_ledger_missing_file_is_cold_start(tmp_path):
+    assert _recent_ledger(_ctx_at(tmp_path)) == []
+
+
+def test_recent_ledger_skips_malformed_and_blank_lines(tmp_path):
+    hist = tmp_path / "history"
+    hist.mkdir(parents=True)
+    (hist / "ledger.jsonl").write_text(
+        json.dumps({"topic": "cpi", "hook": "h1"}) + "\n"
+        + "\n"                                   # blank line
+        + "{not json at all\n"                   # malformed JSON
+        + json.dumps([1, 2, 3]) + "\n"           # valid JSON but not a dict
+        + json.dumps({"topic": "jobs", "hook": "h2"}) + "\n")
+    ledger = _recent_ledger(_ctx_at(tmp_path))
+    assert [r["topic"] for r in ledger] == ["cpi", "jobs"]
+
+
+def test_recent_ledger_trailing_window_returns_last_n(tmp_path):
+    _write_ledger(tmp_path, [{"id": str(i), "topic": f"t{i}", "hook": f"h{i}"}
+                             for i in range(10)])
+    ledger = _recent_ledger(_ctx_at(tmp_path, config={"novelty": {"window": 3}}))
+    assert [r["topic"] for r in ledger] == ["t7", "t8", "t9"]
+
+
+def test_recent_ledger_feeds_not_repetitious(tmp_path):
+    _write_ledger(tmp_path, [
+        {"id": "a", "topic": "cpi", "hook": "inflation cooled faster than expected this month"},
+    ])
+    ledger = _recent_ledger(_ctx_at(tmp_path))
+    # near-duplicate: same topic + high hook overlap -> rejected
+    dup = not_repetitious(
+        {"topic": "cpi", "hook": "inflation cooled faster than expected this month"}, ledger)
+    assert not dup.ok
+    # fresh angle on the same topic -> allowed
+    fresh = not_repetitious({"topic": "cpi", "hook": "why the dollar is suddenly strong"}, ledger)
+    assert fresh.ok
 
 
 class _SaneLLM:
