@@ -28,15 +28,23 @@ Nothing is left open as of writing. For history / if reopened:
 
 ## 2. The real bring-up — wire the remaining `NotImplementedError` seams
 Intentional host-only boundaries (CLAUDE.md "sanctioned seams"); pure collaborators are unit-tested.
-**#17 already wired** s01d `_frame_mean` and s05x frame count/extract (ffmpeg/ffprobe). Still open
-for a real nightly run:
+**#17 already wired** s01d `_frame_mean` and s05x frame count/extract (ffmpeg/ffprobe). The
+**2026-06-15 autonomous session** then wired `shared/safety/probe.py::probe()` (real ffmpeg
+loudnorm/silence/black), `s03` `_align_to_script` (WhisperX 3.8.6, verified live), fixed the
+`s05_render` render_manifest persist-before-finishing bug, and **installed + live-verified the full
+in-process GPU stack** (torch cu128 / CLIP / WhisperX / Kokoro) — see
+[gpu-stack-bringup.md](gpu-stack-bringup.md). Still open for a real nightly run:
 - `shorts/run_batch.py::main()` + `_build_backends` (entrypoint; `--plan-only` works on-box already).
 - `shorts/stage.py` real-backend wiring (CI uses `backends=fake`).
-- Stage seams: `s00a` research fetch, `s01a` stock client, `s03` WhisperX align, `s05b`
-  `_recent_ledger` novelty window, `shared/visual/stock.py` provider HTTP, `shared/safety/probe.py`,
-  `shared/adapters/real.py` ComfyUI workflow + `_await_output`.
-- **GPU stack:** Ollama (LLM) ✅ and QwenVL (judge) ✅ proven on the RTX 5070 Ti; still need
-  **ComfyUI** (image-gen), **Kokoro** (TTS), **WhisperX** (align), **CLIP/torch** (relevance).
+- Stage seams: `s00a` research fetch (needs AV/FRED keys), `s01a` stock client + `shared/visual/
+  stock.py` provider HTTP (needs Pexels/etc. keys), `s05b` `_recent_ledger` novelty window,
+  `shared/adapters/real.py` ComfyUI `_build_graph` + `_await_output` (author against a LIVE ComfyUI —
+  never invent the graph JSON).
+- **GPU stack:** in-process libs (CLIP/WhisperX/Kokoro) ✅ installed + live-green; Ollama (LLM) ✅ and
+  QwenVL (judge) ✅ proven. Still need **ComfyUI** (image/video gen, a host HTTP service + Flux/LTX
+  models) and the **Node/Remotion** layer installed in the WSL2 runtime (currently Windows-only).
+- **Ollama from WSL2:** NAT blocks 127.0.0.1; switch WSL2 to mirrored networking or bind Ollama
+  `0.0.0.0` so the conductor (WSL2) can reach it (gpu-stack-bringup.md §6).
 - **OAuth:** YouTube + TikTok real creds — `deploy/host/oauth-production.md`. Honor soak-runbook §2g
   (re-verify platform API contracts against LIVE docs; never invent API fields) before the first post.
 - **`obs-up`** Makefile target is a deliberate fail-fast stub until the host obs stack is wired.

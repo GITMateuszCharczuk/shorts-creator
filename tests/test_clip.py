@@ -34,9 +34,15 @@ def test_clip_module_imports_without_torch():
 
 @pytest.mark.integration
 def test_clip_ranker_scores_real_image(tmp_path):
+    from PIL import Image
+
+    # a real on-disk image: ClipRanker.score() opens the path with PIL, so the integration
+    # path needs an actual file (this test referenced a never-created chart.png — caught on-box).
+    chart = tmp_path / "chart.png"
+    Image.new("RGB", (224, 224), (20, 160, 60)).save(chart)   # a green frame
     r = ClipRanker(model="ViT-B-32", pretrained="laion2b_s34b_b79k")
     # cosine similarity lives in [-1, 1] (the plan's 0..1 bound was wrong for anti-correlated pairs)
-    assert -1.0 <= r.score("a green stock chart", tmp_path / "chart.png") <= 1.0
+    assert -1.0 <= r.score("a green stock chart", chart) <= 1.0
 
 
 def test_rank_skips_candidates_whose_scorer_raises():

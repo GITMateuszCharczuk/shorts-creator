@@ -46,10 +46,43 @@ def run(ctx: StageContext) -> StageResult:
 
 
 def _align_to_script(narration_wav, script_text: str) -> list[dict]:
-    import whisperx  # noqa: F401  # host-only
-    _model = whisperx.load_align_model(language_code="en", device="cpu")
-    # forced alignment of the KNOWN text to audio -> word timings (not transcription)
-    raise NotImplementedError(
-        "WhisperX alignment wired at integration bring-up; "
-        "unit tests use tests/fixtures/m1/aligned_words.json"
+    import whisperx  # host-only (lazy import; GPU-free CI never installs it)
+
+    device = "cpu"
+    sr = 16000  # whisperx.audio.SAMPLE_RATE
+    audio = whisperx.load_audio(str(narration_wav), sr)
+    duration = float(len(audio)) / sr
+
+    # Forced alignment of the KNOWN script text to the audio (not transcription):
+    # whisperx.align takes a transcript (list of SingleSegment) + the audio, and
+    # places each word in time. One segment spanning the whole clip carries the text.
+    transcript = [{"start": 0.0, "end": duration, "text": script_text.strip()}]
+    model, metadata = whisperx.load_align_model(language_code="en", device=device)
+    result = whisperx.align(
+        transcript,
+        model,
+        metadata,
+        audio,
+        device,
+        return_char_alignments=False,
     )
+
+    # AlignedTranscriptionResult -> {"segments": [...], "word_segments": [{word,start,end,score}]}.
+    # Be defensive: WhisperX can emit a word entry missing "start"/"end" when it cannot
+    # confidently place it; back-fill from the previous word's end so downstream
+    # (build_ass / Stage 05) never KeyErrors and timings stay monotonic.
+    words: list[dict] = []
+    prev_end = 0.0
+    for w in result.get("word_segments", []):
+        text = w.get("word", "")
+        if not text:
+            continue
+        start = w.get("start")
+        end = w.get("end")
+        # clamp to prev_end so timings are monotonic even if WhisperX returns an
+        # overlapping/missing start (captions must never run backwards).
+        start = prev_end if start is None else max(prev_end, float(start))
+        end = start if end is None else max(start, float(end))
+        words.append({"word": text, "start": start, "end": end})
+        prev_end = end
+    return words

@@ -92,3 +92,35 @@ Things only doable on a real GPU/Docker/WSL box, run autonomously (no creds, no 
 
 > **Takeaway:** integration-marked tests never run in CI, so they bit-rot against refactors. Worth a
 > periodic on-box `pytest -m integration` (with ffmpeg + Ollama present) as a drift-catcher.
+
+## Update — GPU stack installed + 4 seams wired (2026-06-15)
+Autonomous session. The full in-process GPU stack now installs + verifies on-box, and four host
+seams are wired/fixed. See [gpu-stack-bringup.md](gpu-stack-bringup.md) for the reproducible install.
+
+**GPU stack (in-process libs) installed + live-verified in WSL2** on the RTX 5070 Ti (Blackwell,
+sm_120): torch **2.8.0+cu128** (CUDA-True, GPU matmul ok), open-clip 3.3.0, whisperx 3.8.6, kokoro
+0.9.4, en_core_web_sm 3.8.0. Lives in a dedicated venv `/root/.venv-sc-linux` invoked **directly**
+(not `uv run`, which would re-sync it away). The GPU-free fast suite stays CI-parity in a clean
+`/root/.venv-sc-cifree` venv: **529 passed**.
+
+**Seams wired (TDD, fast suite green, ruff clean):**
+1. **`shared/safety/probe.py::probe()`** — real ffmpeg loudnorm/silencedetect/blackdetect + ffprobe
+   duration + render_manifest CTA rect. 14 pure-parser unit tests (CI-safe, on captured ffmpeg
+   output) + a live integration test (`test_probe_against_real_ffmpeg`).
+2. **`stages/s03_subs::_align_to_script()`** — WhisperX 3.8.6 forced alignment (verified against the
+   installed API, not invented); `test_whisperx_align_live` green (real wav2vec2, 18.7 s, CPU).
+3. **`stages/s05_render` render_manifest ordering bug** — the primary cut's `render_manifest.json`
+   was persisted BEFORE `inject_finishing`, so it lacked the `end_card` region that `probe()` (05b)
+   and `s05x` keyframe sampling read on-box. Now persisted post-finishing; regression test added.
+4. **`tests/test_clip.py::test_clip_ranker_scores_real_image`** — bit-rotted integration test
+   (passed a never-created `chart.png` to `score()`); now writes a real PNG. CLIP scoring green live.
+
+**On-box integration drift-catcher (GPU venv, `pytest -m integration`): 10 passed, 1 skipped, 7
+env-gated** — the 7 are infra, not code: ComfyUI not installed (graph left unwired by design — never
+invent it); Ollama/QwenVL `ConnectError` (WSL2→Windows-Ollama NAT; both pass Windows-native); 2× k8s
+smoke (no kind cluster); Remotion compositor + throughput_gate (no Node layer in WSL2 / no prior
+`timing.jsonl`).
+
+**Remaining for a real nightly run:** ComfyUI service + verified Flux/LTX/restore graphs;
+Node/Remotion in the WSL2 runtime; Ollama reachable from WSL2 (NAT→mirrored or bind 0.0.0.0);
+`_build_backends` wiring; YouTube/TikTok OAuth (creds — see oauth-production.md).
