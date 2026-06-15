@@ -81,9 +81,12 @@ def run(ctx: StageContext) -> StageResult:
             # persist the PRIMARY cut's FINISHED manifest — exactly what gets rendered below —
             # for the downstream consumers: 05x keyframe sampling (compares frames against what was
             # really rendered) and 05b's probe() (needs inject_finishing's end_card region). The
-            # per-platform workdir copy is rmtree'd right after encode.
-            (ctx.run_dir / "render_manifest.json").write_text(
-                json.dumps(manifest, sort_keys=True))
+            # per-platform workdir copy is rmtree'd right after encode. Atomic temp+rename so a
+            # crash mid-write never leaves 05x/05b a partial manifest (ADR 0003 D6 durability).
+            manifest_path = ctx.run_dir / "render_manifest.json"
+            manifest_tmp = manifest_path.with_suffix(".json.tmp")
+            manifest_tmp.write_text(json.dumps(manifest, sort_keys=True))
+            manifest_tmp.replace(manifest_path)
         assert_cut_rate(manifest)
         workdir = out.parent / plat
         frames = render_manifest_to_frames(manifest, workdir)
