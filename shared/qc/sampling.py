@@ -15,6 +15,10 @@ def sample_frames(manifest: dict, total_frames: int, cap: int = 8) -> list[int]:
     ordered = sorted(i for i in idx if 0 <= i < total_frames)
     if len(ordered) <= cap:
         return ordered
+    if cap <= 2:
+        # no room for any middle frame — keep only the endpoints (hook + end-card always
+        # survive). The picks branch below divides by cap-2, which is undefined at cap==2.
+        return sorted({ordered[0], ordered[-1]})
     # keep hook + end-card + evenly-spaced middle picks (middle capped to cap-2 so the
     # endpoints can never be truncated away)
     step = max(1, (len(ordered) - 2) // (cap - 2))

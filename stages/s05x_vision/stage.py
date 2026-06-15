@@ -1,4 +1,6 @@
 import json
+import subprocess
+from pathlib import Path
 
 from shared.ctx import StageContext, StageResult
 from shared.qc.sampling import sample_frames
@@ -33,9 +35,32 @@ def run(ctx: StageContext) -> StageResult:
     return StageResult(outputs={"vision": out})
 
 
-def _frame_count(render):
-    raise NotImplementedError("ffprobe frame count wired at integration; sampling is unit-tested")
+def _frame_count(render) -> int:
+    """Total decoded frames in the render (ffprobe, integration). -count_frames decodes the whole
+    stream so the count is exact (nb_frames is often N/A for VFR/streamed mp4) — 05x renders are a
+    few seconds, so the cost is trivial and correctness matters (sample_frames keys off it)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+         "-show_entries", "stream=nb_read_frames", "-of", "default=nokey=1:noprint_wrappers=1",
+         str(render)],
+        capture_output=True, text=True, check=True)
+    return int(out.stdout.strip())
 
 
-def _extract_frames(render, indices):
-    raise NotImplementedError("ffmpeg frame extraction wired at integration")
+def _extract_frames(render, indices) -> list[Path]:
+    """Extract one PNG per sampled frame index (ffmpeg, integration). Frames land in a `qc_frames/`
+    sibling of the render and are named by their ORIGINAL index so the caller's keyframe records
+    line up; returns the paths in `indices` order. A few frames per video — per-frame select keeps
+    the naming deterministic and the code obvious."""
+    render = Path(render)
+    frames_dir = render.parent / "qc_frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    paths: list[Path] = []
+    for idx in indices:
+        out = frames_dir / f"{int(idx):05d}.png"
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", str(render),
+             "-vf", f"select=eq(n\\,{int(idx)})", "-vframes", "1", str(out)],
+            check=True)
+        paths.append(out)
+    return paths

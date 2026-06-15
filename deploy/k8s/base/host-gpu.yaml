@@ -40,9 +40,11 @@ spec:
       targetPort: 11434
 ---
 # Manual Endpoints — PLACEHOLDER addresses; PATCHED per overlay (Task 5).
-# 0.0.0.0 is a documented sentinel meaning "unset — the overlay MUST patch a
-# real host address". A pod that hits 0.0.0.0 fails loudly rather than
-# silently talking to itself, which is the intended fail-fast behaviour.
+# 192.0.2.1 (RFC 5737 TEST-NET-1) is a documented sentinel meaning "unset — the
+# overlay MUST patch a real host address". It is non-routable, so a pod that hits
+# it fails loudly rather than silently talking to itself (the intended fail-fast),
+# AND it is a valid IP the API server accepts — unlike 0.0.0.0, which the API
+# rejects ("may not be unspecified"), making the base un-appliable standalone.
 apiVersion: v1
 kind: Endpoints
 metadata:
@@ -51,7 +53,7 @@ metadata:
     app.kubernetes.io/part-of: shorts-creator
 subsets:
   - addresses:
-      - ip: "0.0.0.0"       # SENTINEL — overlays patch the real host IP (bridge gateway / GPU box)
+      - ip: "192.0.2.1"     # SENTINEL (RFC 5737, non-routable) — overlays patch the real host IP
     ports:
       - name: comfyui
         port: 8188

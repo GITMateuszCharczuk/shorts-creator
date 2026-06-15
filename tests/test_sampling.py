@@ -38,3 +38,11 @@ def test_cap_always_retains_hook_and_endcard():
     idx = sample_frames(manifest, 400)
     assert len(idx) <= 8
     assert 0 in idx and 399 in idx
+
+
+def test_cap_of_two_keeps_only_the_endpoints():
+    # cap==2 leaves no room for a middle frame; it must return just hook + end-card and NOT
+    # divide by cap-2 (a ZeroDivisionError regression found by property fuzzing).
+    manifest = {"fps": 30, "markers": {"m": 1}, "scenes": [{"start": 0.0, "end": 2.0}]}
+    idx = sample_frames(manifest, 100, cap=2)
+    assert idx == [0, 99]
