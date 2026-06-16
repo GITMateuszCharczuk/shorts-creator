@@ -8,23 +8,26 @@
 
 ## 0. TL;DR — where things stand
 - `main` has the full **M0–M7 PoC + CI supply-chain hardening + all 8 formats wired through render +
-  the first on-box bring-up fixes**. Fast suite **514 green**, `ruff` clean, offline soak green;
-  Argo template drift-clean; kustomize base + kind-local overlay apply against a real cluster.
+  multiple rounds of on-box bring-up fixes**. Fast suite **534 green**, `ruff` clean, offline soak
+  green; Argo template drift-clean; kustomize base + kind-local overlay apply against a real cluster.
 - **Code-complete ≠ DoD-met.** The DoD is wall-clock-gated (~5–7 weeks unattended soak). The path to
   a real nightly run is the on-box seam wiring + GPU stack below — not more cloud work.
 
-## 1. PR ledger — all currently triaged (2026-06-15)
-Nothing is left open as of writing. For history / if reopened:
+## 1. PR ledger — triaged (updated 2026-06-16)
 - **Merged:** #4–#7 (the M0–M7 stack), #10 (CI hardening → closed #8/#9), #13 (all-8-formats +
-  Dependabot), **#17 (first on-box bring-up: real `_frame_mean`/frame-ops wiring, `sample_frames`
-  cap≤2 fix, k8s Endpoints `0.0.0.0`→`192.0.2.1`, npm Dependabot + Remotion advisory clear,
-  bring-up report)**, **#14 (actions → checkout v6.0.3 / setup-uv v8.2.0, SHA-pins preserved)**,
-  **#16 (pytest 9.1.0 + ruff + setuptools — suite stays 514-green under the pytest breaking bump)**.
-- **Closed unmerged:** **#15** (Docker base python 3.12→3.14) — rejected; the project pins 3.12. A
+  Dependabot), **#17 (first on-box bring-up: `_frame_mean`/frame-ops, `sample_frames` cap≤2,
+  k8s Endpoints IP, npm Dependabot + Remotion advisory, report)**, **#14 (checkout v6.0.3 /
+  setup-uv v8.2.0, SHA-pins preserved)**, **#16 (pytest 9.1.0 + ruff + setuptools)**, **#20
+  (probe + WhisperX align + GPU-stack install/verify + render-manifest fix)**, **#21 (wire
+  `s05b _recent_ledger` + s05 atomic temp+rename persist)**.
+- **Open (handle on-box):** **#18** — Dependabot `remotion` npm group (4 updates). CI does NOT
+  build/typecheck the Node layer, so validate on-box (`cd remotion && npm ci && npm run typecheck`
+  + a still-render) before merging — don't blind-merge.
+- **Closed unmerged:** **#15** (Docker base python 3.12→3.14) — rejected; project pins 3.12; a
   Dependabot `ignore` (docker `python` major+minor) was added so it won't reopen.
-- **Auto-merge:** none armed. The repo setting is ON, but every merge was a direct merge after
-  CI + CodeRabbit were green. For future Dependabot PRs: actions/uv/npm bumps are safe to merge once
-  their CI is green (CI exercises the bumped versions); never blind-merge a Docker `python` line bump.
+- **Auto-merge:** none armed. For future Dependabot PRs: actions/uv bumps are safe once their CI is
+  green; **npm/remotion needs an on-box typecheck** (CI doesn't cover Node); never blind-merge a
+  Docker `python` line bump.
 
 ## 2. The real bring-up — wire the remaining `NotImplementedError` seams
 Intentional host-only boundaries (CLAUDE.md "sanctioned seams"); pure collaborators are unit-tested.
@@ -36,10 +39,11 @@ in-process GPU stack** (torch cu128 / CLIP / WhisperX / Kokoro) — see
 [gpu-stack-bringup.md](gpu-stack-bringup.md). Still open for a real nightly run:
 - `shorts/run_batch.py::main()` + `_build_backends` (entrypoint; `--plan-only` works on-box already).
 - `shorts/stage.py` real-backend wiring (CI uses `backends=fake`).
-- Stage seams: `s00a` research fetch (needs AV/FRED keys), `s01a` stock client + `shared/visual/
-  stock.py` provider HTTP (needs Pexels/etc. keys), `s05b` `_recent_ledger` novelty window,
+- Stage seams: `s00a` research fetch (needs the research data-API key — `ALPHA_VANTAGE_API_KEY`
+  is in `secrets.template.yaml`; confirm providers in `s00a` when wiring), `s01a` stock client +
+  `shared/visual/stock.py` provider HTTP (needs a stock-provider key — not yet in the template),
   `shared/adapters/real.py` ComfyUI `_build_graph` + `_await_output` (author against a LIVE ComfyUI —
-  never invent the graph JSON).
+  never invent the graph JSON). NOTE: `s05b _recent_ledger` was **wired by #21** — no longer a seam.
 - **GPU stack:** in-process libs (CLIP/WhisperX/Kokoro) ✅ installed + live-green; Ollama (LLM) ✅ and
   QwenVL (judge) ✅ proven. Still need **ComfyUI** (image/video gen, a host HTTP service + Flux/LTX
   models) and the **Node/Remotion** layer installed in the WSL2 runtime (currently Windows-only).
@@ -65,4 +69,5 @@ in-process GPU stack** (torch cu128 / CLIP / WhisperX / Kokoro) — see
   `wire-formats-render`, `review-skill-and-audit`, `architecture-review-corpus-update`,
   `local-bringup`.
 - Arrival health check: `uv sync && uv run ruff check . && uv run pytest -q -m "not integration and not soak"`
-  (expect 514), then `make soak`. On a GPU box also `pytest -m integration`.
+  (expect **534**), then `make soak`. On a GPU box also `pytest -m integration`.
+- **Operator (human) steps with commands + links:** see `deploy/host/operator-checklist.md`.
