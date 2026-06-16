@@ -4,12 +4,12 @@
   "dependencies": {
     "@remotion/cli": "4.0.*",
     "remotion": "4.0.*",
-    "react": "18.*",
-    "react-dom": "18.*"
+    "react": "19.*",
+    "react-dom": "19.*"
   },
   "devDependencies": {
-    "typescript": "5.*",
-    "@types/react": "18.*"
+    "typescript": "6.*",
+    "@types/react": "19.*"
   },
   "scripts": {
     "render": "remotion render src/index.ts Manifest",
