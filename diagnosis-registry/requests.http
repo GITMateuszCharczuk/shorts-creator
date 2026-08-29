@@ -1,0 +1,128 @@
+### Rejestr rozpoznań — scenariusz demonstracyjny (VS Code REST Client / Rider).
+### Aplikacja: dotnet run --project src/DiagnosisRegistry.Api  (http://localhost:5080)
+### Seeder przy pierwszym starcie zakłada pacjentów i rozpoznania opisane w README.
+
+@host = http://localhost:5080
+
+### 0a. Pacjent po numerze PESEL (Anna, SYS-A)
+GET {{host}}/api/patients?pesel=79010112345
+
+### 0b. Numer kartoteki K-1001 istnieje w OBU systemach — bez sourceSystem odmowa 400
+GET {{host}}/api/patients?fileNumber=K-1001
+
+### 0c. Ta sama kartoteka wskazana jednoznacznie: SYS-B -> Piotr
+GET {{host}}/api/patients?fileNumber=K-1001&sourceSystem=SYS-B
+
+### 1. Rejestracja rozpoznania -> 201 + Location. Opis słowny w odpowiedzi pochodzi
+###    ze zbioru ValueSet, nie z pola display w żądaniu.
+POST {{host}}/api/diagnoses
+Content-Type: application/json
+
+{
+  "sourceSystem": "SYS-A",
+  "sourceRecordId": "REC-1000",
+  "patient": { "fileNumber": "K-1001" },
+  "encounterId": "ENC-2026-0810-04",
+  "code": {
+    "system": "http://hl7.org/fhir/sid/icd-10",
+    "code": "M54.5",
+    "display": "wejściowy opis do zignorowania"
+  },
+  "recordedDate": "2026-08-10",
+  "clinicalStatus": "active",
+  "verificationStatus": "confirmed",
+  "onset": { "date": "2026-08-01" }
+}
+
+### 2. Ten sam rekord źródłowy drugi raz -> 200 + Location istniejącego, bez kopii
+POST {{host}}/api/diagnoses
+Content-Type: application/json
+
+{
+  "sourceSystem": "SYS-A",
+  "sourceRecordId": "REC-1000",
+  "patient": { "fileNumber": "K-1001" },
+  "code": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "M54.5" },
+  "recordedDate": "2026-08-10",
+  "clinicalStatus": "active",
+  "verificationStatus": "confirmed",
+  "onset": { "date": "2026-08-01" }
+}
+
+### 3. Wszystkie naruszenia naraz -> 400 application/problem+json z listą violations:
+###    obcy system źródłowy, brak id rekordu, data z przyszłości, obcy system kodowania,
+###    kod wycofany, zły status, początek jako data i wiek naraz.
+POST {{host}}/api/diagnoses
+Content-Type: application/json
+
+{
+  "sourceSystem": "SYS-Z",
+  "patient": { "fileNumber": "K-1001" },
+  "code": { "system": "http://snomed.info/sct", "code": "U07.2" },
+  "recordedDate": "2027-01-01",
+  "clinicalStatus": "weird",
+  "verificationStatus": "confirmed",
+  "onset": { "date": "2026-01-01", "ageYears": 40 }
+}
+
+### 4. Kod spoza zbioru dopuszczalnych kodów -> 400
+POST {{host}}/api/diagnoses
+Content-Type: application/json
+
+{
+  "sourceSystem": "SYS-A",
+  "sourceRecordId": "REC-1001",
+  "patient": { "pesel": "79010112345" },
+  "code": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "X99.9" },
+  "recordedDate": "2026-08-10",
+  "clinicalStatus": "active",
+  "verificationStatus": "suspected"
+}
+
+### 5. Rozpoznania pacjenta: filtr po statusie, sortowanie po dacie postawienia,
+###    stronicowanie (pageSize=5000 zostanie przycięte do twardego limitu 50).
+###    Id pacjenta weź z odpowiedzi 0a.
+# GET {{host}}/api/patients/{patientId}/diagnoses?clinicalStatus=active&order=desc&page=1&pageSize=5000
+
+### 6. Pojedyncze rozpoznanie (adres z nagłówka Location) — widać stan zgłoszenia
+###    sprawozdawczego: reporting.status=accepted, attempts=3 (dwa 503 + jedno 202).
+# GET {{host}}/api/diagnoses/{diagnosisId}
+
+### 7. Zestawienie liczby rozpoznań po kodzie ICD-10, malejąco (SQL + Dapper)
+GET {{host}}/api/stats/diagnoses-by-code
+
+### 8. Zmiana statusu: przejście wyleczone -> aktywne jest zabronione -> 409.
+###    Id rozpoznania J06.9 (wyleczonego) znajdziesz w rozpoznaniach Piotra (0c -> 5).
+# PUT {{host}}/api/diagnoses/{diagnosisId}/clinical-status
+# Content-Type: application/json
+#
+# { "clinicalStatus": "active" }
+
+### 9. Atrapa rejestru sprawozdawczego: zgłoszenie bez kodu -> 400 natychmiast i zawsze
+POST {{host}}/external-registry/api/reports
+Content-Type: application/json
+
+{ "diagnosisId": "cokolwiek" }
+
+### 10. Atrapa: pełne zgłoszenie — pierwsze dwie próby 503, trzecia i kolejne 202
+POST {{host}}/external-registry/api/reports
+Content-Type: application/json
+
+{ "diagnosisId": "demo-recznie", "icdCode": "I10" }
+
+### 11. GraphQL: zapytanie z zagnieżdżeniem pacjent -> rozpoznania -> kod
+POST {{host}}/graphql
+Content-Type: application/json
+
+{
+  "query": "{ patient(fileNumber: \"K-1001\", sourceSystem: \"SYS-B\") { firstName lastName diagnoses { code { code display system } recordedDate clinicalStatus reporting { status attempts } } } }"
+}
+
+### 12. GraphQL: mutacja — odmowa wraca w danych (errors), nie wyjątkiem.
+###    Podstaw id wyleczonego rozpoznania J06.9.
+POST {{host}}/graphql
+Content-Type: application/json
+
+{
+  "query": "mutation { changeClinicalStatus(input: { diagnosisId: \"{diagnosisId}\", newStatus: \"active\" }) { diagnosis { id clinicalStatus } errors { code message field } } }"
+}

@@ -1,0 +1,71 @@
+{
+  "resourceType": "ValueSet",
+  "id": "przychodnia-icd10-rozpoznania",
+  "url": "https://przychodnia.example.org/fhir/ValueSet/icd10-rozpoznania",
+  "version": "1.0.0",
+  "name": "Icd10Rozpoznania",
+  "title": "Dopuszczalne kody rozpoznań ICD-10 przychodni",
+  "status": "active",
+  "experimental": false,
+  "date": "2026-08-01",
+  "publisher": "Przychodnia (zadanie zaliczeniowe)",
+  "description": "Zbiór kodów ICD-10 dopuszczalnych przy rejestracji rozpoznania. Wpisy oznaczone inactive=true to kody wycofane: pozostają w zbiorze, ale nie wolno nimi rejestrować nowych rozpoznań.",
+  "compose": {
+    "include": [
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "concept": [
+          { "code": "I10", "display": "Nadciśnienie samoistne (pierwotne)" },
+          { "code": "E11", "display": "Cukrzyca insulinoniezależna (typu 2)" },
+          { "code": "J06.9", "display": "Ostre zakażenie górnych dróg oddechowych, nieokreślone" },
+          { "code": "M54.5", "display": "Ból okolicy lędźwiowo-krzyżowej" },
+          { "code": "F32.9", "display": "Epizod depresyjny, nieokreślony" },
+          { "code": "K21.0", "display": "Choroba refluksowa żołądkowo-przełykowa z zapaleniem przełyku" }
+        ]
+      }
+    ]
+  },
+  "expansion": {
+    "identifier": "urn:uuid:0b7c4f4e-9a1d-4a53-8d2f-6f0a0c9b1e10",
+    "timestamp": "2026-08-01T00:00:00Z",
+    "total": 7,
+    "contains": [
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "code": "I10",
+        "display": "Nadciśnienie samoistne (pierwotne)"
+      },
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "code": "E11",
+        "display": "Cukrzyca insulinoniezależna (typu 2)"
+      },
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "code": "J06.9",
+        "display": "Ostre zakażenie górnych dróg oddechowych, nieokreślone"
+      },
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "code": "M54.5",
+        "display": "Ból okolicy lędźwiowo-krzyżowej"
+      },
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "code": "F32.9",
+        "display": "Epizod depresyjny, nieokreślony"
+      },
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "code": "K21.0",
+        "display": "Choroba refluksowa żołądkowo-przełykowa z zapaleniem przełyku"
+      },
+      {
+        "system": "http://hl7.org/fhir/sid/icd-10",
+        "code": "U07.2",
+        "display": "COVID-19, wirus niezidentyfikowany (kod wycofany)",
+        "inactive": true
+      }
+    ]
+  }
+}
